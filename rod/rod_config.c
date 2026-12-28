@@ -70,7 +70,10 @@ void load_config(rod_state_t *st)
 		}
 	}
 
-	st->detect_enabled = rss_config_get_bool(cfg, "motion", "enabled", false);
+	/* The box overlay costs a full sub-stream BGRA buffer (1.8 MB at 640x360
+	 * with its double buffer); [motion] overlay = false saves it on small boards. */
+	st->detect_enabled = rss_config_get_bool(cfg, "motion", "enabled", false) &&
+			     rss_config_get_bool(cfg, "motion", "overlay", true);
 	gethostname(st->hostname, sizeof(st->hostname));
 	st->hostname[sizeof(st->hostname) - 1] = '\0';
 }
