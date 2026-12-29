@@ -169,7 +169,25 @@ daemon_env() {
 	[ "$1" = rad ] && [ -f /usr/lib/libimp-nodbg.so ] && echo LD_PRELOAD=/usr/lib/libimp-nodbg.so
 }
 
+# A start into too little free RAM thrashes squashfs page-ins until the board
+# stops answering (30 MB boards, a big file left in /tmp). With
+# RAPTOR_MIN_AVAIL_KB set in /etc/default/raptor, reboot instead. Not at boot
+# (first 120 s of uptime), so a low reading there cannot loop.
+mem_guard() {
+	[ "${RAPTOR_MIN_AVAIL_KB:-0}" -gt 0 ] 2>/dev/null || return 0
+	read up _ </proc/uptime
+	[ "${up%.*}" -ge 120 ] || return 0
+	avail=$(awk '/^MemAvailable:/ { print $2 }' "${MEMINFO:-/proc/meminfo}")
+	[ "${avail:-0}" -lt "$RAPTOR_MIN_AVAIL_KB" ] || return 0
+	logger -t raptor "MemAvailable ${avail} kB < ${RAPTOR_MIN_AVAIL_KB} kB: rebooting, not starting"
+	echo "  MemAvailable ${avail} kB is below ${RAPTOR_MIN_AVAIL_KB} kB: rebooting"
+	sync
+	reboot -f
+	exit 1
+}
+
 start() {
+	mem_guard
 	echo "Starting Raptor Streaming System..."
 	mkdir -p "$RUNDIR"
 
